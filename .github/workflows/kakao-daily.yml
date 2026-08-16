@@ -1,0 +1,53 @@
+name: Daily Claude Code Lesson
+
+on:
+  schedule:
+    # 09:00 KST 평일 (UTC 00:00, 월~금)
+    - cron: "0 0 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "강제로 보낼 일차 (1-30). 비우면 날짜로 자동 계산"
+        required: false
+        type: string
+      dry_run:
+        description: "실제 발송 없이 본문만 확인"
+        required: false
+        type: boolean
+        default: false
+
+# 동시에 두 번 발송되는 일 방지
+concurrency:
+  group: kakao-daily
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Send today's lesson to KakaoTalk
+        env:
+          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
+          KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
+          PLAN_START_DATE: ${{ vars.PLAN_START_DATE }}
+          PLAN_WEEKDAYS_ONLY: ${{ vars.PLAN_WEEKDAYS_ONLY }}
+          PLAN_REPO: ${{ github.repository }}
+          PLAN_BRANCH: ${{ vars.PLAN_BRANCH || github.ref_name }}
+          # 셸 인젝션을 피하려고 입력값은 보간이 아니라 환경변수로 넘긴다
+          INPUT_DAY: ${{ inputs.day }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          if [ -n "$INPUT_DAY" ]; then
+            args+=(--day "$INPUT_DAY")
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python3 claude-code-30days/notify/kakao_send.py "${args[@]}"
